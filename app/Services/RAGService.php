@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Category;
-use App\Models\ChatbotLog;
+use App\Repositories\CategoryRepositoryInterface;
+use App\Repositories\ChatbotLogRepositoryInterface;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -14,6 +14,8 @@ class RAGService
         private GroqService $groqService,
         private VectorSearchService $vectorSearchService,
         private ContextClassifierService $classifierService,
+        private CategoryRepositoryInterface $categoryRepository,
+        private ChatbotLogRepositoryInterface $chatbotLogRepository,
     ) {}
 
     /**
@@ -52,8 +54,8 @@ class RAGService
 
             // Step 3: Resolve category ID if category_slug is provided
             $categoryId = null;
-            if (!empty($constraints['category_slug'])) {
-                $categoryId = Category::where('slug', $constraints['category_slug'])->value('id');
+            if (! empty($constraints['category_slug'])) {
+                $categoryId = $this->categoryRepository->findIdBySlug($constraints['category_slug']);
             }
 
             // Step 4: Generate embedding for the refined query
@@ -77,8 +79,8 @@ class RAGService
 
             // Step 8: Build system prompt with context
             $systemPrompt = str_replace(
-                '{retrieved_products}', 
-                $context, 
+                '{retrieved_products}',
+                $context,
                 config('gemini.system_prompt')
             );
 
@@ -90,7 +92,7 @@ class RAGService
                 if (str_contains($e->getMessage(), '429') || str_contains(strtolower($e->getMessage()), 'quota')) {
                     Log::warning('Gemini API limit reached. Falling back to Groq for chat completion.');
                     $response = $this->groqService->chatCompletion($systemPrompt, $userQuery, $chatHistory);
-                    $usedModel = config('services.groq.model', 'llama-3.1-8b-instant') . ' (Groq Fallback)';
+                    $usedModel = config('services.groq.model', 'llama-3.1-8b-instant').' (Groq Fallback)';
                 } else {
                     throw $e;
                 }
@@ -160,22 +162,30 @@ class RAGService
         foreach ($products as $index => $product) {
             $num = $index + 1;
             $price = number_format($product->price, 0, ',', '.');
-            
+
             $context .= "{$num}. [{$product->product_code}] {$product->name}\n";
             $context .= "- Kategori: {$product->category->name} | Brand: {$product->brand}\n";
             $context .= "- Harga: Rp{$price}\n";
-            
+
             // Only add essential attributes to save token space
             $specs = [];
-            if ($product->weight_gram) $specs[] = "Berat: {$product->weight_gram}g";
-            if ($product->cushioning_level) $specs[] = "Bantalan: {$product->cushioning_level}";
-            if ($product->sole_material) $specs[] = "Sol: {$product->sole_material}";
-            if ($product->waterproof) $specs[] = "Waterproof: Ya";
-            
-            if (!empty($specs)) {
-                $context .= "- Spesifikasi: " . implode(' | ', $specs) . "\n";
+            if ($product->weight_gram) {
+                $specs[] = "Berat: {$product->weight_gram}g";
             }
-            
+            if ($product->cushioning_level) {
+                $specs[] = "Bantalan: {$product->cushioning_level}";
+            }
+            if ($product->sole_material) {
+                $specs[] = "Sol: {$product->sole_material}";
+            }
+            if ($product->waterproof) {
+                $specs[] = 'Waterproof: Ya';
+            }
+
+            if (! empty($specs)) {
+                $context .= '- Spesifikasi: '.implode(' | ', $specs)."\n";
+            }
+
             if ($product->description) {
                 // Truncate description to save tokens
                 $desc = Str::limit($product->description, 150);
@@ -202,7 +212,7 @@ class RAGService
         int $responseTimeMs,
         ?string $usedModel = null,
     ): void {
-        ChatbotLog::create([
+        $this->chatbotLogRepository->create([
             'user_id' => $userId,
             'session_id' => $sessionId,
             'query' => $query,

@@ -18,15 +18,30 @@ class UserFactory extends Factory
     protected static ?string $password;
 
     /**
+     * Sequence used to generate unique test emails without Faker.
+     */
+    protected static int $emailSequence = 0;
+
+    /**
+     * Disable Faker because this project only needs deterministic user data in tests.
+     */
+    protected function withFaker()
+    {
+        return null;
+    }
+
+    /**
      * Define the model's default state.
      *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
+        static::$emailSequence++;
+
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
+            'name' => 'Test User '.static::$emailSequence,
+            'email' => 'test-user-'.static::$emailSequence.'-'.Str::lower(Str::random(8)).'@example.com',
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),

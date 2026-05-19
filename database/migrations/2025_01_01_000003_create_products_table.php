@@ -30,8 +30,10 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Add vector column using raw SQL (pgvector)
-        DB::statement('ALTER TABLE products ADD COLUMN embedding vector(768)');
+        if (DB::getDriverName() === 'pgsql') {
+            // Add vector column using raw SQL (pgvector)
+            DB::statement('ALTER TABLE products ADD COLUMN embedding vector(768)');
+        }
     }
 
     public function down(): void

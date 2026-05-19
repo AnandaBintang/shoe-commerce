@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Repositories\CategoryRepositoryInterface;
+use App\Repositories\ChatbotLogRepositoryInterface;
+use App\Repositories\EloquentCategoryRepository;
+use App\Repositories\EloquentChatbotLogRepository;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +19,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(CategoryRepositoryInterface::class, EloquentCategoryRepository::class);
+        $this->app->bind(ChatbotLogRepositoryInterface::class, EloquentChatbotLogRepository::class);
     }
 
     /**
